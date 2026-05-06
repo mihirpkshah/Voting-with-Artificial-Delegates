@@ -298,6 +298,22 @@ Academic Use - Research Paper Implementation
 
 Implementation based on research paper on "Artificial Delegates for Fair Voting"
 
+Citation
+--------
+
+Please cite the original research paper when using results or code from this repository:
+
+[Artificial Delegates for Fair Voting — DOI:10.1145/3715928.3737482](https://dl.acm.org/doi/10.1145/3715928.3737482)
+
+BibTeX:
+```
+@inproceedings{artificial-delegates-2024,
+  title = {Artificial Delegates for Fair Voting},
+  doi = {10.1145/3715928.3737482},
+  url = {https://dl.acm.org/doi/10.1145/3715928.3737482}
+}
+```
+
 ---
 
 ## 🤝 Support

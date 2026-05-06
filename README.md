@@ -2,6 +2,19 @@
 
 **A comprehensive Python web application simulating fair voting systems with AI-powered delegation**
 
+Please cite the research paper associated with this project when using or referencing the code:
+
+[Artificial Delegates for Fair Voting — DOI:10.1145/3715928.3737482](https://dl.acm.org/doi/10.1145/3715928.3737482)
+
+Suggested BibTeX:
+```
+@inproceedings{artificial-delegates-2024,
+   title = {Artificial Delegates for Fair Voting},
+   doi = {10.1145/3715928.3737482},
+   url = {https://dl.acm.org/doi/10.1145/3715928.3737482}
+}
+```
+
 ## ✨ Quick Start (3 Steps)
 
 ### 1️⃣ Install Dependencies

@@ -217,4 +217,10 @@ CONFIGURATION D: Polarized Voters
 🎉 Ready to explore fair voting with AI? Let's go! 🎉
 ═══════════════════════════════════════════════════════════════════
 
+Citation:
+
+When using or quoting results from this project, please cite the original paper:
+
+[Artificial Delegates for Fair Voting — DOI:10.1145/3715928.3737482](https://dl.acm.org/doi/10.1145/3715928.3737482)
+
 """)

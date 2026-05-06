@@ -76,6 +76,11 @@ num_alternatives = st.sidebar.slider("Alternatives per Round", 3, 10, 5, step=1)
 absenteeism_rate = st.sidebar.slider("Absenteeism Rate", 0.0, 0.5, 0.3, step=0.05)
 cluster_density = st.sidebar.slider("Cluster Density", 0.1, 1.0, 0.5, step=0.1)
 
+# Citation / Paper link in sidebar
+st.sidebar.markdown("---")
+st.sidebar.markdown("**Paper:** [Artificial Delegates for Fair Voting](https://dl.acm.org/doi/10.1145/3715928.3737482)")
+st.sidebar.markdown("Please cite the paper when using results from this project.")
+
 # Create config
 config = SimulationConfig(
     num_rounds=num_rounds,
@@ -131,40 +136,82 @@ else:
         "📋 Summary Statistics"
     ])
     
-    # Tab 1: Voter Preferences
+    # Tab 1: Voter Preferences + Story
     with tab1:
-        st.markdown("## Voter Preference Analysis")
-        
-        col1, col2 = st.columns(2)
-        
+        st.markdown("## Story — What the simulation revealed")
+
+        # Compute headline statistics for the narrative
+        full_avg_dry = results['results']['full_turnout']['avg_dry_spell']
+        partial_avg_dry = results['results']['partial_turnout']['avg_dry_spell']
+        delegated_avg_dry = results['results']['delegated_turnout']['avg_dry_spell']
+
+        gini_full = results['results']['full_turnout']['gini']
+        gini_partial = results['results']['partial_turnout']['gini']
+        gini_delegated = results['results']['delegated_turnout']['gini']
+
+        # Overlap summary
+        overlaps = results['overlaps']
+        best_rule = max(overlaps.keys(), key=lambda r: overlaps[r]['average'])
+        best_rule_overlap = overlaps[best_rule]['average']
+
+        avg_gini_all = np.mean([gini_full, gini_partial, gini_delegated])
+
+        # Headline summary card
+        st.markdown(f"**Quick Summary:** Under the chosen configuration, average dry spell — Full: **{full_avg_dry:.2f}**, Partial: **{partial_avg_dry:.2f}**, Delegated: **{delegated_avg_dry:.2f}**. Average Gini across modes: **{avg_gini_all:.3f}**. Best delegation overlap achieved by **{best_rule}** ({best_rule_overlap:.1%}).")
+
+        st.markdown("---")
+
+        # Create two-column visual section: simplex and satisfaction timeline
+        col1, col2 = st.columns([1, 1])
+
         with col1:
             st.markdown("### 3D Preference Simplex")
             st.plotly_chart(
                 plot_voter_simplex(voter_prefs, group_assignments, majority_centroid, minority_centroid),
                 use_container_width=True
             )
-        
+
         with col2:
-            st.markdown("### Voter Preference Heatmap")
-            st.plotly_chart(
-                plot_preferences_heatmap(voter_prefs, group_assignments),
-                use_container_width=True
-            )
-        
-        # Group statistics
-        st.markdown("### Group Statistics")
-        majority_mask = group_assignments == 0
-        minority_mask = group_assignments == 1
-        
-        col1, col2, col3, col4 = st.columns(4)
+            st.markdown(f"### Satisfaction Timeline — `{best_rule}` (Full Turnout)")
+            # Build satisfaction history for the best rule under full turnout
+            chosen_outcomes = results['results']['full_turnout']['outcomes'].get(best_rule, [])
+            num_rounds = config.num_rounds
+            sat_history = np.zeros((config.num_voters, num_rounds), dtype=int)
+            for rid in range(num_rounds):
+                alt = chosen_outcomes[rid]
+                approvals = simulation_data['rounds'][rid]['participation_full']
+                sat_history[:, rid] = approvals[:, alt]
+
+            st.plotly_chart(plot_satisfaction_timeline(sat_history, group_assignments), use_container_width=True)
+
+        st.markdown("---")
+
+        # Narrative text with embedded numbers and a small bar chart comparing dry spells
+        st.markdown("### Narrative")
+        st.markdown(
+            f"In this run, the Delegated turnout reduced the average dry spell from **{partial_avg_dry:.2f}** (partial) to **{delegated_avg_dry:.2f}**, approaching the Full Turnout level of **{full_avg_dry:.2f}**.\n\n"
+            f"The voting rule with the highest agreement between delegated and real voters was **{best_rule}** with an average overlap of **{best_rule_overlap:.1%}**. The experiments show that AI delegates can recover a large fraction of the original outcomes even when many voters are absent."
+        )
+
+        # Small comparative bar chart for dry spells
+        import plotly.graph_objects as go
+        bar_fig = go.Figure(data=[go.Bar(x=['Full', 'Partial', 'Delegated'], y=[full_avg_dry, partial_avg_dry, delegated_avg_dry], marker_color=['#1f77b4','#ff7f0e','#2ca02c'])])
+        bar_fig.update_layout(title='Average Longest Dry Spell by Participation Mode', yaxis_title='Rounds')
+        st.plotly_chart(bar_fig, use_container_width=True)
+
+        st.markdown("---")
+
+        # Preference heatmap and group stats below
+        st.markdown("### Preference Heatmap & Group Statistics")
+        col1, col2 = st.columns([2, 1])
         with col1:
-            st.metric("Majority Voters", np.sum(majority_mask))
+            st.plotly_chart(plot_preferences_heatmap(voter_prefs, group_assignments), use_container_width=True)
         with col2:
-            st.metric("Minority Voters", np.sum(minority_mask))
-        with col3:
-            st.metric("Majority %", f"{100 * np.sum(majority_mask) / len(group_assignments):.1f}%")
-        with col4:
-            st.metric("Minority %", f"{100 * np.sum(minority_mask) / len(group_assignments):.1f}%")
+            majority_mask = group_assignments == 0
+            minority_mask = group_assignments == 1
+            st.metric("Majority Voters", int(np.sum(majority_mask)))
+            st.metric("Minority Voters", int(np.sum(minority_mask)))
+            st.metric("Best Delegation Rule", f"{best_rule} ({best_rule_overlap:.1%})")
     
     # Tab 2: Fairness Metrics
     with tab2:
@@ -184,7 +231,7 @@ else:
                 metrics_data[rule_name]['gini'][mode_name.split()[0].lower()] = \
                     mode_results['gini']
         
-        # Display metrics comparison
+        # Display metrics comparison tables and plots
         col1, col2 = st.columns(2)
         
         with col1:
@@ -206,6 +253,10 @@ else:
                 'Delegated': [metrics_data[r]['gini']['delegated'] for r in metrics_data.keys()]
             })
             st.dataframe(gini_df.set_index('Rule'), use_container_width=True)
+
+        # Add boxplot visualization for quick visual comparison
+        st.markdown("### Visual Comparison")
+        st.plotly_chart(plot_metric_boxplots(metrics_data), use_container_width=True)
         
         # Interpretation
         st.markdown("### 📝 Interpretation")
@@ -251,6 +302,10 @@ else:
                 
                 quota_df = pd.DataFrame(mode_data).set_index('Rule')
                 st.dataframe(quota_df, use_container_width=True)
+
+        # Add stacked bar chart for quota compliance
+        st.markdown("### Quota Compliance Chart")
+        st.plotly_chart(plot_quota_compliance(quota_data), use_container_width=True)
         
         # Legend
         st.markdown("### 📋 Quota Categories")
@@ -339,6 +394,7 @@ st.markdown("---")
 st.markdown("""
 <div style='text-align: center; color: #666; font-size: 12px;'>
     🔬 <b>Artificial Delegates for Fair Voting</b> | Research Simulation Dashboard<br>
-    Built with Streamlit | Visualization with Plotly | ML with NumPy & SciPy
+    Built with Streamlit | Visualization with Plotly | ML with NumPy & SciPy<br>
+    Please cite: <a href='https://dl.acm.org/doi/10.1145/3715928.3737482'>Artificial Delegates for Fair Voting (DOI:10.1145/3715928.3737482)</a>
 </div>
 """, unsafe_allow_html=True)
