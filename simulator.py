@@ -47,10 +47,14 @@ class SimulationRunner:
     def run_full_turnout(self) -> Dict[str, List[int]]:
         """Run simulation with full voter turnout"""
         outcomes = {}
+        metrics_by_rule = {'dry_spell': {}, 'gini': {}, 'quota': {}}
         
         for rule_name, rule in self.voting_rules.items():
             rule.reset()
             chosen_alternatives = []
+            
+            # IMPORTANT: Reset environment for each rule to get independent metrics
+            environment = VotingEnvironment(self.simulation_data)
             
             for round_id in range(self.config.num_rounds):
                 round_data = self.environment.get_round_data(round_id)
@@ -58,21 +62,26 @@ class SimulationRunner:
                 
                 selected_alt, scores = rule.select_alternative(approval_sets)
                 chosen_alternatives.append(selected_alt)
-                self.environment.update_satisfaction_history(round_id, approval_sets, selected_alt)
+                environment.update_satisfaction_history(round_id, approval_sets, selected_alt)
             
             outcomes[rule_name] = chosen_alternatives
-        
-        # Calculate metrics
-        dry_spells, avg_dry_spell = self.environment.calculate_dry_spell()
-        gini = self.environment.calculate_gini_coefficient()
-        quota_compliance = self.environment.calculate_quota_compliance()
+            
+            # Calculate metrics for THIS RULE specifically
+            dry_spells, avg_dry_spell = environment.calculate_dry_spell()
+            gini = environment.calculate_gini_coefficient()
+            quota_compliance = environment.calculate_quota_compliance()
+            
+            metrics_by_rule['dry_spell'][rule_name] = avg_dry_spell
+            metrics_by_rule['gini'][rule_name] = gini
+            metrics_by_rule['quota'][rule_name] = quota_compliance
         
         self.results['full_turnout'] = {
             'outcomes': outcomes,
-            'dry_spells': dry_spells,
-            'avg_dry_spell': avg_dry_spell,
-            'gini': gini,
-            'quota_compliance': quota_compliance
+            'metrics_by_rule': metrics_by_rule,
+            'dry_spells': metrics_by_rule['dry_spell'],
+            'avg_dry_spell': np.mean(list(metrics_by_rule['dry_spell'].values())),
+            'gini': metrics_by_rule['gini'],
+            'quota_compliance': metrics_by_rule['quota']
         }
         
         return outcomes
@@ -80,6 +89,7 @@ class SimulationRunner:
     def run_partial_turnout(self) -> Dict[str, List[int]]:
         """Run simulation with partial voter turnout (absenteeism)"""
         outcomes = {}
+        metrics_by_rule = {'dry_spell': {}, 'gini': {}, 'quota': {}}
         
         # Reset delegates' learning history
         for delegate in self.delegates:
@@ -88,6 +98,9 @@ class SimulationRunner:
         for rule_name, rule in self.voting_rules.items():
             rule.reset()
             chosen_alternatives = []
+            
+            # IMPORTANT: Reset environment for each rule to get independent metrics
+            environment = VotingEnvironment(self.simulation_data)
             
             for round_id in range(self.config.num_rounds):
                 round_data = self.environment.get_round_data(round_id)
@@ -105,21 +118,26 @@ class SimulationRunner:
                             alternatives, full_approval[voter_id]
                         )
                 
-                self.environment.update_satisfaction_history(round_id, approval_sets, selected_alt)
+                environment.update_satisfaction_history(round_id, approval_sets, selected_alt)
             
             outcomes[rule_name] = chosen_alternatives
-        
-        # Calculate metrics
-        dry_spells, avg_dry_spell = self.environment.calculate_dry_spell()
-        gini = self.environment.calculate_gini_coefficient()
-        quota_compliance = self.environment.calculate_quota_compliance()
+            
+            # Calculate metrics for THIS RULE specifically
+            dry_spells, avg_dry_spell = environment.calculate_dry_spell()
+            gini = environment.calculate_gini_coefficient()
+            quota_compliance = environment.calculate_quota_compliance()
+            
+            metrics_by_rule['dry_spell'][rule_name] = avg_dry_spell
+            metrics_by_rule['gini'][rule_name] = gini
+            metrics_by_rule['quota'][rule_name] = quota_compliance
         
         self.results['partial_turnout'] = {
             'outcomes': outcomes,
-            'dry_spells': dry_spells,
-            'avg_dry_spell': avg_dry_spell,
-            'gini': gini,
-            'quota_compliance': quota_compliance
+            'metrics_by_rule': metrics_by_rule,
+            'dry_spells': metrics_by_rule['dry_spell'],
+            'avg_dry_spell': np.mean(list(metrics_by_rule['dry_spell'].values())),
+            'gini': metrics_by_rule['gini'],
+            'quota_compliance': metrics_by_rule['quota']
         }
         
         return outcomes
@@ -128,6 +146,7 @@ class SimulationRunner:
         """Run simulation with Artificial Delegates for absent voters"""
         outcomes = {}
         absent_voters_history = []
+        metrics_by_rule = {'dry_spell': {}, 'gini': {}, 'quota': {}}
         
         # Train delegates in first pass
         print("Training Artificial Delegates...")
@@ -154,6 +173,9 @@ class SimulationRunner:
             rule.reset()
             chosen_alternatives = []
             
+            # IMPORTANT: Reset environment for each rule to get independent metrics
+            environment = VotingEnvironment(self.simulation_data)
+            
             for round_id in range(self.config.num_rounds):
                 round_data = self.environment.get_round_data(round_id)
                 partial_approval = round_data['participation_partial']
@@ -169,21 +191,26 @@ class SimulationRunner:
                 
                 selected_alt, scores = rule.select_alternative(delegated_approval)
                 chosen_alternatives.append(selected_alt)
-                self.environment.update_satisfaction_history(round_id, delegated_approval, selected_alt)
+                environment.update_satisfaction_history(round_id, delegated_approval, selected_alt)
             
             outcomes[rule_name] = chosen_alternatives
-        
-        # Calculate metrics
-        dry_spells, avg_dry_spell = self.environment.calculate_dry_spell()
-        gini = self.environment.calculate_gini_coefficient()
-        quota_compliance = self.environment.calculate_quota_compliance()
+            
+            # Calculate metrics for THIS RULE specifically
+            dry_spells, avg_dry_spell = environment.calculate_dry_spell()
+            gini = environment.calculate_gini_coefficient()
+            quota_compliance = environment.calculate_quota_compliance()
+            
+            metrics_by_rule['dry_spell'][rule_name] = avg_dry_spell
+            metrics_by_rule['gini'][rule_name] = gini
+            metrics_by_rule['quota'][rule_name] = quota_compliance
         
         self.results['delegated_turnout'] = {
             'outcomes': outcomes,
-            'dry_spells': dry_spells,
-            'avg_dry_spell': avg_dry_spell,
-            'gini': gini,
-            'quota_compliance': quota_compliance,
+            'metrics_by_rule': metrics_by_rule,
+            'dry_spells': metrics_by_rule['dry_spell'],
+            'avg_dry_spell': np.mean(list(metrics_by_rule['dry_spell'].values())),
+            'gini': metrics_by_rule['gini'],
+            'quota_compliance': metrics_by_rule['quota'],
             'absent_voters_history': absent_voters_history
         }
         

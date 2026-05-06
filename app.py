@@ -94,7 +94,7 @@ config = SimulationConfig(
 
 # Run simulation button
 st.sidebar.markdown("---")
-if st.sidebar.button("🚀 Run Simulation", key="run_btn", use_container_width=True):
+if st.sidebar.button("🚀 Run Simulation", key="run_btn", width='stretch'):
     with st.spinner("Running simulation... This may take a moment ⏳"):
         runner = SimulationRunner(config)
         full_results = runner.run_all()
@@ -166,23 +166,60 @@ else:
 
         with col1:
             st.markdown("### 3D Preference Simplex")
-            st.plotly_chart(
-                plot_voter_simplex(voter_prefs, group_assignments, majority_centroid, minority_centroid),
-                use_container_width=True
-            )
+            try:
+                if voter_prefs is not None and voter_prefs.shape[0] > 0:
+                    simplex_fig = plot_voter_simplex(voter_prefs, group_assignments, majority_centroid, minority_centroid)
+                    st.plotly_chart(simplex_fig, width='stretch')
+                else:
+                    st.error("❌ Invalid voter preferences data for simplex plot.")
+            except (ValueError, IndexError) as e:
+                st.error(f"❌ Error plotting voter simplex: {str(e)}. This may indicate incompatible data shapes.")
+            except Exception as e:
+                st.error(f"❌ Unexpected error in simplex plot: {str(e)}")
 
         with col2:
             st.markdown(f"### Satisfaction Timeline — `{best_rule}` (Full Turnout)")
-            # Build satisfaction history for the best rule under full turnout
-            chosen_outcomes = results['results']['full_turnout']['outcomes'].get(best_rule, [])
-            num_rounds = config.num_rounds
-            sat_history = np.zeros((config.num_voters, num_rounds), dtype=int)
-            for rid in range(num_rounds):
-                alt = chosen_outcomes[rid]
-                approvals = simulation_data['rounds'][rid]['participation_full']
-                sat_history[:, rid] = approvals[:, alt]
-
-            st.plotly_chart(plot_satisfaction_timeline(sat_history, group_assignments), use_container_width=True)
+            try:
+                # Defensive checks: verify outcomes exist and are complete
+                outcomes_dict = results['results']['full_turnout'].get('outcomes', {})
+                if not outcomes_dict:
+                    st.warning("⚠️ Outcomes data not available. Skipping satisfaction timeline.")
+                else:
+                    chosen_outcomes = outcomes_dict.get(best_rule, [])
+                    num_rounds_config = config.num_rounds
+                    
+                    # Verify chosen_outcomes has full length
+                    if not chosen_outcomes or len(chosen_outcomes) < num_rounds_config:
+                        # Try fallback rules
+                        fallback_rules = ['Approval', 'Phragmén', 'Consensus', 'Quota']
+                        for fallback_rule in fallback_rules:
+                            if fallback_rule != best_rule:
+                                fallback_outcomes = outcomes_dict.get(fallback_rule, [])
+                                if fallback_outcomes and len(fallback_outcomes) >= num_rounds_config:
+                                    chosen_outcomes = fallback_outcomes
+                                    st.info(f"ℹ️ Using fallback rule: {fallback_rule}")
+                                    break
+                    
+                    if chosen_outcomes and len(chosen_outcomes) >= num_rounds_config:
+                        # Validate array shapes before plotting
+                        if simulation_data['rounds'] and len(simulation_data['rounds']) >= num_rounds_config:
+                            sat_history = np.zeros((config.num_voters, num_rounds_config), dtype=int)
+                            for rid in range(num_rounds_config):
+                                alt = chosen_outcomes[rid]
+                                approvals = simulation_data['rounds'][rid]['participation_full']
+                                # Validate indexing
+                                if isinstance(alt, (int, np.integer)) and 0 <= alt < approvals.shape[1]:
+                                    sat_history[:, rid] = approvals[:, alt]
+                            
+                            st.plotly_chart(plot_satisfaction_timeline(sat_history, group_assignments), width='stretch')
+                        else:
+                            st.warning("⚠️ Incomplete round data. Skipping satisfaction timeline.")
+                    else:
+                        st.warning("⚠️ No valid outcomes available for timeline visualization.")
+            except (IndexError, ValueError, KeyError) as e:
+                st.error(f"⚠️ Error constructing satisfaction timeline: {str(e)}. Skipping this visualization.")
+            except Exception as e:
+                st.error(f"⚠️ Unexpected error in satisfaction timeline: {str(e)}")
 
         st.markdown("---")
 
@@ -194,10 +231,18 @@ else:
         )
 
         # Small comparative bar chart for dry spells
-        import plotly.graph_objects as go
-        bar_fig = go.Figure(data=[go.Bar(x=['Full', 'Partial', 'Delegated'], y=[full_avg_dry, partial_avg_dry, delegated_avg_dry], marker_color=['#1f77b4','#ff7f0e','#2ca02c'])])
-        bar_fig.update_layout(title='Average Longest Dry Spell by Participation Mode', yaxis_title='Rounds')
-        st.plotly_chart(bar_fig, use_container_width=True)
+        try:
+            import plotly.graph_objects as go
+            if all(isinstance(v, (int, float, np.number)) for v in [full_avg_dry, partial_avg_dry, delegated_avg_dry]):
+                bar_fig = go.Figure(data=[go.Bar(x=['Full', 'Partial', 'Delegated'], y=[full_avg_dry, partial_avg_dry, delegated_avg_dry], marker_color=['#1f77b4','#ff7f0e','#2ca02c'])])
+                bar_fig.update_layout(title='Average Longest Dry Spell by Participation Mode', yaxis_title='Rounds')
+                st.plotly_chart(bar_fig, width='stretch')
+            else:
+                st.error("❌ Invalid dry spell values for bar chart.")
+        except (ValueError, TypeError) as e:
+            st.error(f"❌ Error creating dry spell comparison chart: {str(e)}")
+        except Exception as e:
+            st.error(f"❌ Unexpected error in bar chart: {str(e)}")
 
         st.markdown("---")
 
@@ -205,7 +250,13 @@ else:
         st.markdown("### Preference Heatmap & Group Statistics")
         col1, col2 = st.columns([2, 1])
         with col1:
-            st.plotly_chart(plot_preferences_heatmap(voter_prefs, group_assignments), use_container_width=True)
+            try:
+                heatmap_fig = plot_preferences_heatmap(voter_prefs, group_assignments)
+                st.plotly_chart(heatmap_fig, width='stretch')
+            except (ValueError, IndexError) as e:
+                st.error(f"❌ Error plotting preference heatmap: {str(e)}.")
+            except Exception as e:
+                st.error(f"❌ Unexpected error in heatmap: {str(e)}")
         with col2:
             majority_mask = group_assignments == 0
             minority_mask = group_assignments == 1
@@ -242,7 +293,7 @@ else:
                 'Partial': [metrics_data[r]['dry_spell']['partial'] for r in metrics_data.keys()],
                 'Delegated': [metrics_data[r]['dry_spell']['delegated'] for r in metrics_data.keys()]
             })
-            st.dataframe(dry_spell_df.set_index('Rule'), use_container_width=True)
+            st.dataframe(dry_spell_df.set_index('Rule'), width='stretch')
         
         with col2:
             st.markdown("### Gini Influence Coefficient (Lower is Better)")
@@ -252,11 +303,17 @@ else:
                 'Partial': [metrics_data[r]['gini']['partial'] for r in metrics_data.keys()],
                 'Delegated': [metrics_data[r]['gini']['delegated'] for r in metrics_data.keys()]
             })
-            st.dataframe(gini_df.set_index('Rule'), use_container_width=True)
+            st.dataframe(gini_df.set_index('Rule'), width='stretch')
 
         # Add boxplot visualization for quick visual comparison
         st.markdown("### Visual Comparison")
-        st.plotly_chart(plot_metric_boxplots(metrics_data), use_container_width=True)
+        try:
+            boxplot_fig = plot_metric_boxplots(metrics_data)
+            st.plotly_chart(boxplot_fig, width='stretch')
+        except (ValueError, IndexError, KeyError) as e:
+            st.error(f"❌ Error plotting metric boxplots: {str(e)}. Please verify simulation results.")
+        except Exception as e:
+            st.error(f"❌ Unexpected error in boxplot visualization: {str(e)}")
         
         # Interpretation
         st.markdown("### 📝 Interpretation")
@@ -280,7 +337,8 @@ else:
                     quota_data[rule_name] = {}
                 
                 compliance = mode_results['quota_compliance']
-                quota_data[rule_name][mode_name] = compliance
+                # Store with lowercase key for plot_quota_compliance function
+                quota_data[rule_name][mode_name.lower()] = compliance
         
         # Display as tables
         col1, col2, col3 = st.columns(3)
@@ -292,7 +350,7 @@ else:
                 st.markdown(f"### {mode} Turnout")
                 mode_data = []
                 for rule_name in ['Approval', 'Phragmén', 'Consensus', 'Quota']:
-                    compliance = quota_data[rule_name][mode]
+                    compliance = quota_data[rule_name][mode.lower()]
                     mode_data.append({
                         'Rule': rule_name,
                         'LQNC': f"{compliance['LQNC']:.2%}",
@@ -301,11 +359,17 @@ else:
                     })
                 
                 quota_df = pd.DataFrame(mode_data).set_index('Rule')
-                st.dataframe(quota_df, use_container_width=True)
+                st.dataframe(quota_df, width='stretch')
 
         # Add stacked bar chart for quota compliance
         st.markdown("### Quota Compliance Chart")
-        st.plotly_chart(plot_quota_compliance(quota_data), use_container_width=True)
+        try:
+            quota_fig = plot_quota_compliance(quota_data)
+            st.plotly_chart(quota_fig, width='stretch')
+        except (ValueError, IndexError, KeyError) as e:
+            st.error(f"❌ Error plotting quota compliance: {str(e)}. Check simulation results.")
+        except Exception as e:
+            st.error(f"❌ Unexpected error in quota compliance visualization: {str(e)}")
         
         # Legend
         st.markdown("### 📋 Quota Categories")
@@ -329,7 +393,7 @@ else:
                 'Voting Rule': list(overlaps.keys()),
                 'Overlap %': [f"{overlaps[rule]['with_full']:.1%}" for rule in overlaps.keys()]
             })
-            st.dataframe(overlap_full.set_index('Voting Rule'), use_container_width=True)
+            st.dataframe(overlap_full.set_index('Voting Rule'), width='stretch')
         
         with col2:
             st.markdown("### Overlap with Partial Turnout Outcomes")
@@ -337,7 +401,7 @@ else:
                 'Voting Rule': list(overlaps.keys()),
                 'Overlap %': [f"{overlaps[rule]['with_partial']:.1%}" for rule in overlaps.keys()]
             })
-            st.dataframe(overlap_partial.set_index('Voting Rule'), use_container_width=True)
+            st.dataframe(overlap_partial.set_index('Voting Rule'), width='stretch')
         
         # Key insight
         st.markdown("### 🔍 Key Insight")
@@ -364,7 +428,7 @@ else:
                 'Parameter': list(config_dict.keys()),
                 'Value': list(config_dict.values())
             })
-            st.dataframe(config_display, use_container_width=True, hide_index=True)
+            st.dataframe(config_display, width='stretch', hide_index=True)
         
         with col2:
             st.markdown("### Dataset Summary")
@@ -387,7 +451,7 @@ else:
                 ]
             }
             
-            st.dataframe(pd.DataFrame(summary_stats), use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame(summary_stats), width='stretch', hide_index=True)
 
 # Footer
 st.markdown("---")
